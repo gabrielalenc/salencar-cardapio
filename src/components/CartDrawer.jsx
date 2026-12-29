@@ -121,7 +121,7 @@ export function CartDrawer() {
 
                     {item.base && (
                       <p className="text-[11px] text-stone-600 font-medium mt-0.5">
-                        Opção: {item.base.name}
+                        {item.product.requiresDrinkType ? 'Tipo:' : 'Opção:'} {item.base.name}
                       </p>
                     )}
 

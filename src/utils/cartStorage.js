@@ -2,6 +2,12 @@ export const CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const CART_SYNC_DEBOUNCE_MS = 450;
 const CART_STORAGE_PREFIX = 'salencar_delivery_cart_v2:';
 
+export function createCartKey(productId, baseId, extras = [], notes = '') {
+  const sortedExtras = (extras || []).map((extra) => extra.id).sort().join('_');
+  const cleanNotes = (notes || '').trim().toLowerCase();
+  return `${productId}-${baseId || 'default'}-${sortedExtras}-${cleanNotes}`;
+}
+
 export function getCartStorageKey(userId) {
   if (typeof userId !== 'string' || !userId.trim()) throw new TypeError('An authenticated user ID is required to access a cart cache');
   return `${CART_STORAGE_PREFIX}${encodeURIComponent(userId)}`;

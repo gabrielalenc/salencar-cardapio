@@ -2,9 +2,10 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useRef,
 import { PRODUCTS } from '../data/products';
 import { useAuth } from './AuthContext';
 import { useNotifications } from '../components/Notifications';
-import { CART_TTL_MS, CART_SYNC_DEBOUNCE_MS, clearCustomerCart, emptyCartSnapshot, isCartExpired, mergeCartSnapshots, readCustomerCart, serializeCartItems, writeCustomerCart } from '../utils/cartStorage';
+import { CART_TTL_MS, CART_SYNC_DEBOUNCE_MS, clearCustomerCart, createCartKey, emptyCartSnapshot, isCartExpired, mergeCartSnapshots, readCustomerCart, serializeCartItems, writeCustomerCart } from '../utils/cartStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isAuthenticatedCartOwner } from '../utils/cartAccess';
+import { getQuantityPricing, repriceCartItems } from '../utils/pricing';
 
 const CartContext = createContext();
 
@@ -19,23 +20,28 @@ function normalizeText(value) {
 function sanitizeCartItems(savedItems, productSettings = {}) {
   if (!Array.isArray(savedItems)) return [];
 
-  return savedItems.flatMap((item) => {
+  return repriceCartItems(savedItems.flatMap((item) => {
     const baseProduct = activeProductsById.get(item?.product?.id);
     if (!baseProduct) return [];
     const override = productSettings[baseProduct.id] || {};
     if (override.active === false || override.available === false) return [];
-    const product = { ...baseProduct, ...(override.price !== undefined && override.price !== '' ? { price: Number(override.price) } : {}) };
+    const product = {
+      ...baseProduct,
+      ...(override.price !== undefined && override.price !== '' ? { price: Number(override.price) } : {}),
+      ...(override.bundleQuantity !== undefined ? { bundleQuantity: Number(override.bundleQuantity) } : {}),
+      ...(override.bundlePrice !== undefined ? { bundlePrice: override.bundlePrice === null ? null : Number(override.bundlePrice) } : {}),
+    };
 
     const base = item.base
       ? product.bases?.find((option) => option.id === item.base.id)
         || (product.pairOptions ? product.bases?.find((option) => option.name === item.base.name) : null)
       : product.bases?.length === 1 ? product.bases[0] : null;
-    if (item.base && !base) return [];
+    if ((item.base && !base) || (product.requiresDrinkType && !base)) return [];
 
     const allowedExtras = new Map((product.extras || []).map((extra) => [extra.id, extra]));
     const extras = (item.extras || []).map((extra) => allowedExtras.get(extra.id)).filter(Boolean);
     const quantity = Math.max(1, Number(item.quantity) || 1);
-    const unitPrice = product.price + (base?.price || 0) + extras.reduce((sum, extra) => sum + (extra.price || 0), 0);
+    const pricing = getQuantityPricing(product, quantity, base, extras);
 
     return [{
       ...item,
@@ -43,10 +49,9 @@ function sanitizeCartItems(savedItems, productSettings = {}) {
       base: base || null,
       extras,
       quantity,
-      unitPrice,
-      totalPrice: unitPrice * quantity,
+      ...pricing,
     }];
-  });
+  }));
 }
 
 export function CartProvider({ children }) {
@@ -67,6 +72,7 @@ export function CartProvider({ children }) {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedProductAction, setSelectedProductAction] = useState('cart');
   const [deliveryType, setDeliveryType] = useState('delivery'); // 'delivery' ou 'pickup'
 
   // Salvar no localStorage a cada alteração
@@ -133,15 +139,22 @@ export function CartProvider({ children }) {
   const applyRemoteSnapshot = useCallback((remote, shouldMerge = false) => {
     const now = Date.now();
     const remoteItems = (remote?.items || []).flatMap((entry) => {
-      const product = activeProductsById.get(entry.product_id || entry.product?.id);
-      if (!product) return [];
+      const baseProduct = activeProductsById.get(entry.product_id || entry.product?.id);
+      if (!baseProduct) return [];
+      const override = productSettings[baseProduct.id] || {};
+      const product = {
+        ...baseProduct,
+        ...(override.price !== undefined && override.price !== '' ? { price: Number(override.price) } : {}),
+        ...(override.bundleQuantity !== undefined ? { bundleQuantity: Number(override.bundleQuantity) } : {}),
+        ...(override.bundlePrice !== undefined ? { bundlePrice: override.bundlePrice === null ? null : Number(override.bundlePrice) } : {}),
+      };
       const base = product.bases?.find((option) => option.id === (entry.base_id || entry.base?.id)) || null;
       const extras = (entry.extras || []).map((value) => product.extras?.find((extra) => extra.id === (typeof value === 'string' ? value : value.id))).filter(Boolean);
       const notes = String(entry.notes || '');
-      const cartKey = entry.cart_key || entry.cartKey || `${product.id}-${base?.id || 'default'}-${extras.map((extra) => extra.id).sort().join('_')}-${notes.trim().toLowerCase()}`;
+      const cartKey = entry.cart_key || entry.cartKey || createCartKey(product.id, base?.id, extras, notes);
       const quantity = Math.max(1, Math.floor(Number(entry.quantity) || 1));
-      const unitPrice = product.price + (base?.price || 0) + extras.reduce((sum, extra) => sum + (extra.price || 0), 0);
-      return [{ cartKey, product, base, extras, notes, quantity, unitPrice, totalPrice: quantity * unitPrice, updatedAt: Number(entry.updated_at || entry.updatedAt) || now }];
+      const pricing = getQuantityPricing(product, quantity, base, extras);
+      return [{ cartKey, product, base, extras, notes, quantity, ...pricing, updatedAt: Number(entry.updated_at || entry.updatedAt) || now }];
     });
     const local = latestSnapshotRef.current || emptyCartSnapshot(now);
     const normalizedRemote = { ...remote, items: remoteItems };
@@ -229,12 +242,6 @@ export function CartProvider({ children }) {
   }, [items, lastActivityAt, expiresAt, authLoading, customerId, cartOwnerId]);
 
   // Gerar chave única para itens com diferentes personalizações
-  const generateCartKey = (productId, baseId, extras, notes) => {
-    const sortedExtras = (extras || []).map(e => e.id).sort().join('_');
-    const cleanNotes = (notes || '').trim().toLowerCase();
-    return `${productId}-${baseId || 'default'}-${sortedExtras}-${cleanNotes}`;
-  };
-
   const markActivity = (now = Date.now()) => {
     if (!customerId) return;
     setCartStartedAt((created) => created || now);
@@ -246,13 +253,11 @@ export function CartProvider({ children }) {
   // Adicionar produto com personalizações
   const addToCart = (product, base, extras = [], notes = '', quantity = 1, showToast = true) => {
     if (!isAuthenticatedCartOwner(currentUser, cartOwnerId, authLoading)) return false;
+    if (product.requiresDrinkType && !base) return false;
     const now = Date.now();
     markActivity(now);
-    const basePrice = (base && base.price) ? base.price : 0;
-    const extrasTotal = (extras || []).reduce((acc, curr) => acc + (curr.price || 0), 0);
-    const unitPrice = product.price + basePrice + extrasTotal;
-
-    const cartKey = generateCartKey(product.id, base?.id, extras, notes);
+    const cartKey = createCartKey(product.id, base?.id, extras, notes);
+    const pricing = getQuantityPricing(product, quantity, base, extras);
     setTombstones((previous) => { const next = { ...previous }; delete next[cartKey]; return next; });
 
     if (showToast) {
@@ -264,16 +269,16 @@ export function CartProvider({ children }) {
       if (existingIndex > -1) {
         const updated = [...prevItems];
         const newQty = updated[existingIndex].quantity + quantity;
+        const updatedPricing = getQuantityPricing(product, newQty, base, extras);
         updated[existingIndex] = {
           ...updated[existingIndex],
-          unitPrice,
           quantity: newQty,
-          totalPrice: newQty * unitPrice,
+          ...updatedPricing,
           updatedAt: now,
         };
-        return updated;
+        return repriceCartItems(updated);
       } else {
-        return [
+        return repriceCartItems([
           ...prevItems,
           {
             cartKey,
@@ -281,12 +286,11 @@ export function CartProvider({ children }) {
             base: base || null,
             extras: extras || [],
             notes: notes ? notes.trim() : '',
-            unitPrice,
             quantity,
-            totalPrice: unitPrice * quantity,
+            ...pricing,
             updatedAt: now,
           }
-        ];
+        ]);
       }
     });
 
@@ -315,7 +319,12 @@ export function CartProvider({ children }) {
         unavailable.push(sourceProduct.name);
         continue;
       }
-      const product = { ...sourceProduct, price: currentPrice };
+      const product = {
+        ...sourceProduct,
+        price: currentPrice,
+        ...(override.bundleQuantity !== undefined ? { bundleQuantity: Number(override.bundleQuantity) } : {}),
+        ...(override.bundlePrice !== undefined ? { bundlePrice: override.bundlePrice === null ? null : Number(override.bundlePrice) } : {}),
+      };
       const savedBaseId = item.baseId || item.base?.id;
       const savedBaseName = item.option || item.base?.name;
       const base = savedBaseId
@@ -370,21 +379,23 @@ export function CartProvider({ children }) {
     if (item) markActivity(now);
     if (item && item.quantity + delta <= 0) setTombstones((previous) => ({ ...previous, [cartKey]: now }));
     setItems(prevItems => {
-      return prevItems
+      const updatedItems = prevItems
         .map(item => {
           if (item.cartKey === cartKey) {
             const newQty = item.quantity + delta;
             if (newQty <= 0) return null;
+            const pricing = getQuantityPricing(item.product, newQty, item.base, item.extras);
             return {
               ...item,
               quantity: newQty,
-              totalPrice: newQty * item.unitPrice,
+              ...pricing,
               updatedAt: now,
             };
           }
           return item;
         })
         .filter(Boolean);
+      return repriceCartItems(updatedItems);
     });
   };
 
@@ -394,7 +405,7 @@ export function CartProvider({ children }) {
     const now = Date.now();
     markActivity(now);
     setTombstones((previous) => ({ ...previous, [cartKey]: now }));
-    setItems(prevItems => prevItems.filter(item => item.cartKey !== cartKey));
+    setItems(prevItems => repriceCartItems(prevItems.filter(item => item.cartKey !== cartKey)));
   };
 
   // Limpar carrinho
@@ -491,8 +502,15 @@ export function CartProvider({ children }) {
         },
         closeCheckout: () => setIsCheckoutOpen(false),
         selectedProduct,
-        openProductDetails: (product) => setSelectedProduct(product),
-        closeProductDetails: () => setSelectedProduct(null),
+        selectedProductAction,
+        openProductDetails: (product, action = 'cart') => {
+          setSelectedProductAction(action === 'checkout' ? 'checkout' : 'cart');
+          setSelectedProduct(product);
+        },
+        closeProductDetails: () => {
+          setSelectedProduct(null);
+          setSelectedProductAction('cart');
+        },
       }}
     >
       {children}

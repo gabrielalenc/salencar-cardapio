@@ -107,7 +107,7 @@ function DeliveryApp() {
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [resumeTrackingAfterLogin, setResumeTrackingAfterLogin] = useState(readPendingTrackingIntent);
   const [cartDrawerMounted, setCartDrawerMounted] = useState(false);
-  const { selectedProduct, isCartOpen, isCheckoutOpen, openProductDetails, closeProductDetails, addToCart, openCheckout, cartOwnerId } = useCart();
+  const { selectedProduct, selectedProductAction, isCartOpen, isCheckoutOpen, openProductDetails, closeProductDetails, addToCart, openCheckout, cartOwnerId } = useCart();
   const { currentUser, authLoading, passwordRecoveryPending, productSettings, inventory, stockAvailability, verifyCustomerSession } = useAuth();
   const { notify } = useNotifications();
   const menuSectionRef = useRef(null);
@@ -188,6 +188,8 @@ function DeliveryApp() {
       price: productSettings[product.id]?.price !== undefined && Number.isFinite(Number(productSettings[product.id].price))
         ? Number(productSettings[product.id].price)
         : product.price,
+      ...(productSettings[product.id]?.bundleQuantity !== undefined ? { bundleQuantity: Number(productSettings[product.id].bundleQuantity) } : {}),
+      ...(productSettings[product.id]?.bundlePrice !== undefined ? { bundlePrice: productSettings[product.id].bundlePrice === null ? null : Number(productSettings[product.id].bundlePrice) } : {}),
       available: productSettings[product.id]?.available !== false,
       ...(product.id === 'combo-2-batidas-alcoolicas' ? {
         stockAvailability: (id, quantity = 1) => stockAvailability(id, quantity),
@@ -312,7 +314,12 @@ function DeliveryApp() {
       notify({ type: 'error', title: 'Produto indisponível', message: 'Confira o cardápio e tente novamente.' });
       return false;
     }
-    const base = intent.baseId ? product.bases?.find((item) => item.id === intent.baseId) : product.bases?.[0] || null;
+    const base = intent.baseId ? product.bases?.find((item) => item.id === intent.baseId) : product.requiresDrinkType ? null : product.bases?.[0] || null;
+    if (product.requiresDrinkType && !base) {
+      notify({ type: 'error', title: 'Escolha o tipo de bebida', message: 'Selecione com álcool ou sem álcool para continuar.' });
+      openProductDetails(product, intent.action);
+      return false;
+    }
     if (intent.baseId && !base) {
       notify({ type: 'error', title: 'Opção indisponível', message: 'Selecione novamente as opções do produto.' });
       return false;
@@ -333,7 +340,7 @@ function DeliveryApp() {
     setAccountOpen(false);
     if (intent.action === 'checkout') openCheckout();
     return true;
-  }, [currentUser, authLoading, cartOwnerId, activeProducts, inventory, stockAvailability, addToCart, openCheckout, notify]);
+  }, [currentUser, authLoading, cartOwnerId, activeProducts, inventory, stockAvailability, addToCart, openCheckout, openProductDetails, notify]);
 
   const requestPurchase = (product, action = 'cart', base = null, extras = [], notes = '', quantity = 1) => {
     const intent = createPurchaseIntent(product, action, base, extras, notes, quantity);
@@ -378,11 +385,11 @@ function DeliveryApp() {
   }, [authLoading, currentUser?.id, currentUser?.role, cartOwnerId, completePurchase, notify]);
 
   const handleAddToCart = (product) => {
-    if (product.requiresCustomization) {
+    if (product.pairOptions?.length) {
       openProductSelection(product);
       return;
     }
-    requestPurchase(product, 'cart', product.bases?.[0] || null);
+    openProductDetails(product, 'cart');
   };
 
   const scrollToMenu = () => {
@@ -534,11 +541,11 @@ function DeliveryApp() {
                   onSelect={openProductSelection}
                   onAddToCart={handleAddToCart}
                   onBuyNow={(item) => {
-                    if (item.requiresCustomization) {
+                    if (item.pairOptions?.length) {
                       openProductSelection(item);
                       return;
                     }
-                    requestPurchase(item, 'checkout', item.bases?.[0] || null);
+                    openProductDetails(item, 'checkout');
                   }}
                 />
               ))}
@@ -554,7 +561,7 @@ function DeliveryApp() {
       <Footer onOpenTracking={openTrackingFromNavigation} onOpenAdminPanel={() => navigate('/admin')} />
 
       {/* Modais e Drawers Funcionais */}
-      {selectedProduct && <Suspense fallback={null}><ProductModal onAddToCart={(product, base, extras, notes, quantity) => requestPurchase(product, 'cart', base, extras, notes, quantity)} /></Suspense>}
+      {selectedProduct && <Suspense fallback={null}><ProductModal action={selectedProductAction} onAddToCart={(product, base, extras, notes, quantity, action) => requestPurchase(product, action, base, extras, notes, quantity)} /></Suspense>}
       {cartDrawerMounted && <Suspense fallback={null}><CartDrawer /></Suspense>}
       {isCheckoutOpen && <Suspense fallback={null}><CheckoutModal onOrderSuccess={(data) => setOrderSuccessData(data)} onRequestAuth={(mode) => { setAccountMode(mode); setAccountOpen(true); }} /></Suspense>}
       {orderSuccessData && <Suspense fallback={null}><OrderSuccessModal orderData={orderSuccessData} onClose={() => setOrderSuccessData(null)} /></Suspense>}

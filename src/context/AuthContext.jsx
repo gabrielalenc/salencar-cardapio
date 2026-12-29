@@ -19,13 +19,14 @@ const KEYS = {
 };
 
 export const STOCK_FLAVORS = [
-  ['morango-com-alcool', 'Morango'],
-  ['maracuja-com-alcool', 'Maracujá'],
-  ['limao-com-alcool', 'Limão'],
-  ['morango-creme-avela', 'Morango com creme de avelã'],
-  ['maracuja-creme-avela', 'Maracujá com creme de avelã'],
-  ['limao-creme-avela', 'Limão com creme de avelã'],
-  ['batida-espanhola', 'Batida Espanhola'],
+  ['batida-morango-geleia-400ml', 'Morango com geleia da fruta'],
+  ['batida-morango-creme-avela-400ml', 'Morango com creme de avelã'],
+  ['batida-maracuja-geleia-400ml', 'Maracujá com geleia da fruta'],
+  ['batida-maracuja-creme-avela-400ml', 'Maracujá com creme de avelã'],
+  ['batida-limao-creme-avela-400ml', 'Limão com creme de avelã'],
+  ['batida-acai-400ml', 'Açaí normal'],
+  ['batida-acai-creme-avela-400ml', 'Açaí com creme de avelã'],
+  ['batida-espanhola-lisa-400ml', 'Espanhola lisa (sem creme de avelã)'],
 ].map(([id, name]) => ({ id, name }));
 
 function createInventory(saved = {}) {
@@ -155,7 +156,7 @@ export function AuthProvider({ children }) {
     setCostsError('');
     try {
       const catalogResult = await withTimeout(
-        supabase.from('catalog_products').select('product_id,price,active,available'),
+        supabase.from('catalog_products').select('product_id,price,active,available,bundle_quantity,bundle_price'),
         'A consulta do catálogo excedeu o tempo limite.'
       );
       if (catalogResult.error) throw catalogResult.error;
@@ -170,7 +171,7 @@ export function AuthProvider({ children }) {
           console.error('Supabase catalog costs load failed:', { message: error.message, code: error.code });
         }
       }
-      setProductSettings(Object.fromEntries((catalogResult.data || []).map((product) => [product.product_id, { price: Number(product.price), active: product.active, available: product.available, cost: costs[product.product_id] ?? '' }])));
+      setProductSettings(Object.fromEntries((catalogResult.data || []).map((product) => [product.product_id, { price: Number(product.price), active: product.active, available: product.available, bundleQuantity: Number(product.bundle_quantity) || 0, bundlePrice: product.bundle_price == null ? null : Number(product.bundle_price), cost: costs[product.product_id] ?? '' }])));
       return { ok: true };
     } catch (error) {
       setCatalogError('Não foi possível carregar os produtos do Supabase. Verifique a conexão e tente novamente.');

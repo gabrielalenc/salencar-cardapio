@@ -3,8 +3,9 @@ import { X, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { formatCurrency } from '../utils/formatters';
 import { ImageLightbox } from './ImageLightbox';
+import { getQuantityPricing } from '../utils/pricing';
 
-export function ProductModal({ onAddToCart }) {
+export function ProductModal({ onAddToCart, action = 'cart' }) {
   const { selectedProduct, closeProductDetails } = useCart();
 
   const [selectedBase, setSelectedBase] = useState(null);
@@ -16,7 +17,7 @@ export function ProductModal({ onAddToCart }) {
 
   useEffect(() => {
     if (selectedProduct) {
-      setSelectedBase(selectedProduct.bases?.[0] || null);
+      setSelectedBase(selectedProduct.requiresDrinkType || selectedProduct.optionLabel ? null : selectedProduct.bases?.[0] || null);
       setPairSelections(['', '']);
       setSelectedExtras([]);
       setNotes('');
@@ -47,18 +48,17 @@ export function ProductModal({ onAddToCart }) {
     ? selectedProduct.bases.find((base) => base.id === `dupla-${orderedPairIds[0]}--${orderedPairIds[1]}`)
     : null;
   const cartBase = pairOptions.length ? selectedPairBase : selectedBase;
+  const baseRequired = Boolean(selectedProduct.requiresDrinkType || (!pairOptions.length && selectedProduct.bases?.length > 1));
   const selectedStockReady = pairOptions.length
     ? selectedPairOptions.every(Boolean) && Object.entries(selectedPairOptions.reduce((counts, option) => ({ ...counts, [option.id]: (counts[option.id] || 0) + quantity }), {})).every(([id, count]) => selectedProduct.stockAvailability?.(id, count) ?? true)
     : (selectedProduct.stockAvailability?.(selectedProduct.id, quantity) ?? selectedProduct.available !== false);
-  const basePrice = cartBase?.price || 0;
-  const extrasTotal = selectedExtras.reduce((acc, curr) => acc + (curr.price || 0), 0);
-  const unitPrice = selectedProduct.price + basePrice + extrasTotal;
-  const totalPrice = unitPrice * quantity;
+  const { unitPrice, totalPrice } = getQuantityPricing(selectedProduct, quantity, cartBase, selectedExtras);
 
   const handleAddToCart = () => {
     if (selectedProduct.available === false || !selectedStockReady) return;
     if (pairOptions.length && !selectedPairBase) return;
-    onAddToCart?.(selectedProduct, cartBase, selectedExtras, notes, quantity);
+    if (baseRequired && !cartBase) return;
+    onAddToCart?.(selectedProduct, cartBase, selectedExtras, notes, quantity, action);
   };
 
   return (
@@ -167,9 +167,9 @@ export function ProductModal({ onAddToCart }) {
               <div className="pt-2 border-t border-stone-100">
                 <div className="flex items-center justify-between mb-2.5">
                   <label className="text-xs font-bold text-stone-800 uppercase tracking-wide">
-                    Escolha a opção
+                    {selectedProduct.optionLabel || (selectedProduct.requiresDrinkType ? 'Tipo de bebida' : 'Escolha a opção')}
                   </label>
-                  <span className="text-[11px] text-stone-500 font-medium">1 opção obrigatória</span>
+                  <span className="text-[11px] text-stone-500 font-medium">{selectedProduct.optionLabel ? '1 tamanho obrigatório' : '1 opção obrigatória'}</span>
                 </div>
 
                 <div className="space-y-2">
@@ -185,6 +185,14 @@ export function ProductModal({ onAddToCart }) {
                             : 'bg-white border-stone-200 hover:bg-stone-50'
                         }`}
                       >
+                        <input
+                          type="radio"
+                          name={`product-option-${selectedProduct.id}`}
+                          value={base.id}
+                          checked={isSelected}
+                          onChange={() => setSelectedBase(base)}
+                          className="sr-only"
+                        />
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-4 h-4 rounded-full border flex items-center justify-center ${
@@ -199,7 +207,11 @@ export function ProductModal({ onAddToCart }) {
                             {base.name}
                           </span>
                         </div>
-                        {base.price > 0 && (
+                        {selectedProduct.optionLabel ? (
+                          <span className="text-xs font-semibold text-primary">
+                            {formatCurrency(Number(selectedProduct.price || 0) + Number(base.price || 0))}
+                          </span>
+                        ) : base.price > 0 && (
                           <span className="text-xs font-semibold text-primary">
                             +{formatCurrency(base.price)}
                           </span>
@@ -208,6 +220,7 @@ export function ProductModal({ onAddToCart }) {
                     );
                   })}
                 </div>
+                {(selectedProduct.requiresDrinkType || selectedProduct.optionLabel) && !selectedBase && <p className="mt-2 text-[11px] font-medium text-amber-700">{selectedProduct.optionLabel ? 'Selecione um tamanho para continuar.' : 'Selecione com álcool ou sem álcool para continuar.'}</p>}
               </div>
             )}
 
@@ -307,10 +320,10 @@ export function ProductModal({ onAddToCart }) {
           <button
             type="button"
             onClick={handleAddToCart}
-            disabled={selectedProduct.available === false || !selectedStockReady || (pairOptions.length > 0 && (!pairReady || !selectedPairBase))}
+            disabled={selectedProduct.available === false || !selectedStockReady || (pairOptions.length > 0 && (!pairReady || !selectedPairBase)) || (baseRequired && !cartBase)}
             className="flex-1 bg-primary hover:bg-primary-hover text-white py-3 px-4 rounded-lg font-semibold text-xs sm:text-sm flex items-center justify-between shadow-subtle transition-colors duration-150 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span>{selectedProduct.available === false || !selectedStockReady ? 'Sabor indisponível' : 'Adicionar ao Carrinho'}</span>
+            <span>{selectedProduct.available === false || !selectedStockReady ? 'Sabor indisponível' : action === 'checkout' ? 'Comprar agora' : 'Adicionar ao carrinho'}</span>
             <span className="font-bold">
               {formatCurrency(totalPrice)}
             </span>

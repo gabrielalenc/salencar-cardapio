@@ -1,89 +1,112 @@
 export const CATEGORIES = [
   { id: "todos", name: "Todos os Produtos", icon: "Sparkles" },
-  { id: "batidas", name: "Batidas Artesanais", icon: "Wine" },
-  { id: "combos", name: "Combos & Kits", icon: "Layers" },
 ];
 
-const baseComAlcool = { id: "com-alcool", name: "Com álcool", price: 0 };
-const duplaFlavorOptions = [
-  { id: "morango", name: "Morango", image: "/images/batida-morango.jpg" },
-  { id: "morango-creme-avela", name: "Morango com creme de avelã", image: "/images/batida-morango.jpg" },
-  { id: "maracuja", name: "Maracujá", image: "/images/batida-maracuja.jpg" },
-  { id: "maracuja-creme-avela", name: "Maracujá com creme de avelã", image: "/images/batida-maracuja.jpg" },
-  { id: "limao", name: "Limão", image: "/images/batida-limao.jpg" },
-  { id: "limao-creme-avela", name: "Limão com creme de avelã", image: "/images/batida-limao-creme-avela.jpg" },
+const drinkTypes = [
+  { id: "com-alcool", name: "Com álcool", price: 0 },
+  { id: "sem-alcool", name: "Sem álcool", price: 0 },
 ];
 
-const duplaBases = duplaFlavorOptions.flatMap((first, firstIndex) =>
-  duplaFlavorOptions.slice(firstIndex).map((second) => {
-    const sameFlavor = first.id === second.id;
-    return {
-      id: `dupla-${first.id}--${second.id}`,
-      name: sameFlavor ? `2x ${first.name}` : `${first.name} + ${second.name}`,
-      price: 0,
-    };
-  })
-);
+const strawberryExtras = [
+  { id: "calda-morango", name: "Calda extra de morango na borda", price: 2.5 },
+  { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
+];
 
-const batida = ({ id, sabor, tipo, price, image, bases = [baseComAlcool] }) => ({
-  id,
-  name: `Batida de ${sabor}${tipo ? ` ${tipo}` : ""}`,
-  category: "batidas",
-  price,
-  volume: "300 ml",
-  image,
-  description: `Batida alcoólica artesanal de ${sabor.toLowerCase()}, preparada e servida bem gelada${tipo === "com creme de avelã" ? ", com creme de avelã" : ""}.`,
-  ingredients: `Batida alcoólica artesanal de ${sabor.toLowerCase()}${tipo === "com creme de avelã" ? " com creme de avelã" : ""}.`,
-  bases,
-  extras: sabor === "Morango"
-    ? [
-        { id: "calda-morango", name: "Calda extra de morango na borda", price: 2.5 },
-        { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
-      ]
-    : sabor === "Maracujá"
-      ? [
-          { id: "calda-maracuja", name: "Polpa extra com sementes", price: 2.5 },
-          { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
-        ]
-      : [],
-});
+const passionFruitExtras = [
+  { id: "calda-maracuja", name: "Polpa extra com sementes", price: 2.5 },
+  { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
+];
+
+const spanishExtras = [
+  { id: "dose-abacaxi", name: "Pedaços extras de abacaxi", price: 2.5 },
+  { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
+];
+
+function batida({ id, name, flavor, image, extras = [], price = 16, volume = "400 ml", bases = drinkTypes, requiresDrinkType = true, optionLabel, hideVolumeBadge = false, includeVolumeInName = true, description, ingredients }) {
+  return {
+    id,
+    name: includeVolumeInName && volume ? `${name} - ${volume}` : name,
+    category: "batidas",
+    price,
+    ...(volume ? { volume } : {}),
+    image,
+    description: description || `Batida artesanal de ${flavor}, preparada e servida bem gelada${volume ? ` em garrafa de ${volume}` : ""}.`,
+    ingredients: ingredients || `Batida artesanal de ${flavor}.`,
+    bases,
+    requiresDrinkType,
+    ...(optionLabel ? { optionLabel } : {}),
+    ...(hideVolumeBadge ? { hideVolumeBadge: true } : {}),
+    bundleQuantity: 2,
+    bundlePrice: 30,
+    extras,
+  };
+}
 
 export const PRODUCTS = [
-  batida({ id: "morango-com-alcool", sabor: "Morango", tipo: "com álcool", price: 15, image: "/images/batida-morango.jpg" }),
-  batida({ id: "maracuja-com-alcool", sabor: "Maracujá", tipo: "com álcool", price: 15, image: "/images/batida-maracuja.jpg" }),
-  batida({ id: "limao-com-alcool", sabor: "Limão", tipo: "com álcool", price: 15, image: "/images/batida-limao.jpg" }),
-  batida({ id: "morango-creme-avela", sabor: "Morango", tipo: "com creme de avelã", price: 15, image: "/images/batida-morango.jpg" }),
-  batida({ id: "maracuja-creme-avela", sabor: "Maracujá", tipo: "com creme de avelã", price: 15, image: "/images/batida-maracuja.jpg" }),
-  batida({ id: "limao-creme-avela", sabor: "Limão", tipo: "com creme de avelã", price: 15, image: "/images/batida-limao-creme-avela.jpg" }),
-  {
-    id: "batida-espanhola",
-    name: "Batida Espanhola",
-    category: "batidas",
-    price: 19.9,
-    volume: "300 ml",
-    image: "/images/batida-espanhola.jpg",
-    tag: "Clássica",
-    description: "Receita clássica com vinho tinto, abacaxi e leite condensado.",
-    ingredients: "Vinho tinto, abacaxi e leite condensado.",
-    bases: [{ id: "vinho-suave", name: "Vinho tinto suave", price: 0 }, { id: "vinho-seco", name: "Vinho tinto seco", price: 0 }],
-    extras: [
-      { id: "dose-abacaxi", name: "Pedaços extras de abacaxi", price: 2.5 },
-      { id: "leite-condensado", name: "Dose extra de leite condensado", price: 2 },
+  batida({
+    id: "batida-morango-geleia-400ml",
+    name: "Morango com geleia da fruta",
+    flavor: "morango com geleia da fruta",
+    image: "/images/batida-morango.jpg",
+    extras: strawberryExtras,
+  }),
+  batida({
+    id: "batida-morango-creme-avela-400ml",
+    name: "Morango com creme de avelã",
+    flavor: "morango com creme de avelã",
+    image: "/images/batida-morango-geleia.jpg",
+    extras: strawberryExtras,
+  }),
+  batida({
+    id: "batida-maracuja-geleia-400ml",
+    name: "Maracujá",
+    flavor: "maracujá",
+    image: "/images/batida-maracuja.jpg",
+    extras: passionFruitExtras,
+  }),
+  batida({
+    id: "batida-maracuja-creme-avela-400ml",
+    name: "Maracujá com creme de avelã",
+    flavor: "maracujá com creme de avelã",
+    image: "/images/batida-maracuja-creme-avela.jpg",
+    extras: passionFruitExtras,
+  }),
+  batida({
+    id: "batida-limao-creme-avela-400ml",
+    name: "Limão",
+    flavor: "limão",
+    image: "/images/batida-limao-creme-avela.jpg",
+  }),
+  batida({
+    id: "batida-acai-400ml",
+    name: "Açaí normal",
+    flavor: "açaí tradicional",
+    image: "/images/batida-acai.jpg",
+    volume: null,
+    hideVolumeBadge: true,
+  }),
+  batida({
+    id: "batida-acai-creme-avela-400ml",
+    name: "Açaí com creme de avelã",
+    flavor: "açaí com creme de avelã",
+    image: "/images/batida-acai-creme-avela.jpg",
+    price: 15,
+    volume: null,
+    bases: [
+      { id: "300ml", name: "300 ml", price: 0 },
+      { id: "500ml", name: "500 ml", price: 5 },
     ],
-  },
-  {
-    id: "combo-2-batidas-alcoolicas",
-    name: "Duplas de Batidas",
-    category: "combos",
-    price: 25,
-    volume: "2 x 300 ml",
-    image: "/images/header-batidas.png",
-    tag: "2 por R$ 25,00",
-    description: "Monte sua dupla com duas batidas alcoólicas. Combine morango, maracujá ou limão, tradicionais ou com creme de avelã.",
-    ingredients: "Duas batidas alcoólicas à escolha: morango, maracujá ou limão, com ou sem creme de avelã.",
-    bases: duplaBases,
-    pairOptions: duplaFlavorOptions,
-    extras: [],
-    requiresCustomization: true,
-  },
+    requiresDrinkType: false,
+    optionLabel: "Escolha o tamanho",
+  }),
+  batida({
+    id: "batida-espanhola-lisa-400ml",
+    name: "Espanhola",
+    flavor: "espanhola",
+    image: "/images/batida-espanhola.jpg",
+    includeVolumeInName: false,
+    description: "Batida espanhola artesanal, preparada e servida bem gelada em garrafa de 400 ml.",
+    ingredients: "Batida espanhola artesanal.",
+    extras: spanishExtras,
+  }),
 ];

@@ -39,8 +39,8 @@ export function HeroBanner({ onExploreClick }) {
           <div data-aos="fade-left" className="flex justify-center lg:col-span-6">
             <div className="w-full max-w-2xl">
               <img
-                src="/images/header-batidas.png"
-                alt="Três batidas artesanais Salencar de frutas tropicais"
+                src="/images/header-batidas.jpg"
+                alt="Batidas artesanais Salencar de frutas tropicais"
                 className="block h-auto w-full object-contain"
               />
             </div>

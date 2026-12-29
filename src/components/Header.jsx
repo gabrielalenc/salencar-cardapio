@@ -128,7 +128,7 @@ export function Header({ onOpenAccount, onOpenOrders, onOpenTracking, onOpenAdmi
             <img src="/images/logo.jpg" alt="Salencar Batidas" className="h-full w-full object-cover" />
           </div>
           <div className="min-w-0">
-            <div className="max-w-[130px] truncate font-display text-base font-black leading-tight tracking-tight text-stone-900 sm:max-w-[220px] sm:text-xl">{settings.name}</div>
+            <div className="max-w-[130px] truncate font-display text-base font-black leading-tight tracking-tight text-stone-900 sm:max-w-[220px] sm:text-xl">Salencar</div>
             <p className="mt-0.5 hidden text-[10px] font-semibold uppercase tracking-wider text-stone-500 sm:block">Batidas Artesanais</p>
           </div>
         </button>
